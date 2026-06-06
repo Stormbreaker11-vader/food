@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from database import get_db
 from models import Payment, Reservation
+from models import User
+from routes.auth import get_current_user
 from typing import List
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
@@ -32,7 +34,7 @@ class PaymentResponse(BaseModel):
 async def create_payment(
     payment_data: PaymentCreate,
     db: AsyncSession = Depends(get_db),
-    current_user_id: int = 1
+    current_user: User = Depends(get_current_user)
 ):
     result = await db.execute(
         select(Reservation).where(Reservation.id == payment_data.reservation_id)
@@ -44,7 +46,7 @@ async def create_payment(
     
     new_payment = Payment(
         reservation_id=payment_data.reservation_id,
-        user_id=current_user_id,
+        user_id=current_user.id,
         amount=payment_data.amount,
         payment_method=payment_data.payment_method,
         split_details=str(payment_data.split_details) if payment_data.split_details else None
@@ -69,10 +71,10 @@ async def get_reservation_payments(reservation_id: int, db: AsyncSession = Depen
 @router.get("/my-payments", response_model=List[PaymentResponse])
 async def get_my_payments(
     db: AsyncSession = Depends(get_db),
-    current_user_id: int = 1
+    current_user: User = Depends(get_current_user)
 ):
     result = await db.execute(
-        select(Payment).where(Payment.user_id == current_user_id)
+        select(Payment).where(Payment.user_id == current_user.id)
     )
     payments = result.scalars().all()
     return payments
