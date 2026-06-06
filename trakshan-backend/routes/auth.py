@@ -6,6 +6,8 @@ from database import get_db
 from models import User, UserRole
 from auth_utils import get_password_hash, create_access_token, verify_password
 from datetime import timedelta
+from jose import jwt
+from config import settings
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -25,6 +27,27 @@ class UserLogin(BaseModel):
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+
+
+async def get_current_user(token: str, db: AsyncSession = Depends(get_db)):
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    try:
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            raise credentials_exception
+    except jwt.JWTError:
+        raise credentials_exception
+    
+    result = await db.execute(select(User).where(User.id == int(user_id)))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise credentials_exception
+    return user
 
 
 @router.post("/register", response_model=Token)

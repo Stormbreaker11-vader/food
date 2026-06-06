@@ -4,9 +4,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from sqlalchemy import and_
 from database import get_db
-from models import Restaurant, Table, Reservation, ReservationStatus, ReservationSource
+from models import Restaurant, Table, Reservation, ReservationStatus, ReservationSource, User
 from datetime import datetime
 from typing import List, Optional
+from routes.auth import get_current_user
 
 router = APIRouter(prefix="/reservations", tags=["Reservations"])
 
@@ -37,7 +38,7 @@ class ReservationResponse(BaseModel):
 async def create_reservation(
     reservation_data: ReservationCreate,
     db: AsyncSession = Depends(get_db),
-    current_user_id: int = 1
+    current_user: User = Depends(get_current_user)
 ):
     result = await db.execute(select(Table).where(Table.id == reservation_data.table_id))
     table = result.scalar_one_or_none()
@@ -49,7 +50,7 @@ async def create_reservation(
         raise HTTPException(status_code=400, detail="Table not available")
     
     new_reservation = Reservation(
-        user_id=current_user_id,
+        user_id=current_user.id,
         table_id=reservation_data.table_id,
         reservation_date=reservation_data.reservation_date,
         party_size=reservation_data.party_size,
@@ -91,10 +92,10 @@ async def get_restaurant_reservations(
 @router.get("/my-reservations", response_model=List[ReservationResponse])
 async def get_my_reservations(
     db: AsyncSession = Depends(get_db),
-    current_user_id: int = 1
+    current_user: User = Depends(get_current_user)
 ):
     result = await db.execute(
-        select(Reservation).where(Reservation.user_id == current_user_id)
+        select(Reservation).where(Reservation.user_id == current_user.id)
     )
     reservations = result.scalars().all()
     
